@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-gray-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dad's Morning Dashboard</title>
+    <!-- 1. Load Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom styles for status colours */
+        .status-good { color: #007A33; } /* Forest Green */
+        .status-disrupted { color: #E84A00; } /* Orange */
+        .status-severe { color: #D2232A; } /* Red */
+        .status-default { color: #333; }
+
+        /* Style for the main driving time */
+        .driving-time { color: #0A539F; } /* Dark Blue */
+    </style>
+</head>
+<body class="h-full p-4 md:p-8">
+
+    <div class="max-w-2xl mx-auto">
+        
+        <!-- Page Title -->
+        <h1 class="text-3xl font-bold text-gray-900 mb-6">Morning Pops, let's get you in!</h1>
+
+        <!-- Grid for Dashboard Cards -->
+        <div class="space-y-6">
+
+            <!-- 1. Driving Time Card (NOW LIVE) -->
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-xl font-semibold text-gray-800 mb-4">🚗 Driving Time</h2>
+                <p class="text-gray-600 mb-5">Live journey from yours to the car park</p>
+                
+                <!-- This div will be filled by the JavaScript -->
+                <div id="driving-time">
+                    <p class="text-gray-500">Loading driving time...</p>
+                </div>
+            </div>
+
+            <!-- 2. Jubilee Line Status Card -->
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-xl font-semibold text-gray-800 mb-4">🚇 Jubilee Line Status</h2>
+                
+                <!-- This div will be filled by the JavaScript -->
+                <div id="jubilee-status">
+                    <p class="text-gray-500">Loading status...</p>
+                </div>
+            </div>
+
+            <!-- 3. Bus Arrivals Card -->
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-xl font-semibold text-gray-800 mb-4">🚌 Bus 142 (Common Lane)</h2>
+                <p class="text-gray-600 mb-5">Next arrivals from <strong>Common Road</strong> (Stop ID: 210021012020) towards Brent Cross.</p>
+                
+                <!-- This list will be filled by the JavaScript -->
+                <div id="bus-arrivals">
+                    <p class="text-gray-500">Loading arrivals...</p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- 
+      ******************************************************************
+      * JAVASCRIPT SECTION
+      ******************************************************************
+    -->
+    <script>
+        // --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
+        // ⬇️ API KEYS ARE SET ⬇️
+        // --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
+        
+        // 1. TomTom (for Driving) - KEY HAS BEEN ADDED
+        const TOMTOM_API_KEY = "80PgKF107qH4PLQJql5gbMkVPbi83tFL"; 
+
+        // 2. TfL (for Tube & Bus) - KEY HAS BEEN ADDED
+        //    (TfL now only requires one 'app_key')
+        const TFL_APP_KEY = "72864cfac02b490ea19f0b70053c44c7";
+        
+        // --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
+
+        // API Endpoints
+        // Lat/Lon for WD23 1JE -> 51.659,-0.403
+        // Lat/Lon for NW3 6LU  -> 51.545,-0.197
+        const DRIVING_URL = `https://api.tomtom.com/routing/1/calculateRoute/51.659,-0.403:51.545,-0.197/json?traffic=true&travelMode=car&key=${TOMTOM_API_KEY}`;
+        
+        // UPDATED: TfL URLs now only use 'app_key'
+        const JUBILEE_STATUS_URL = `https://api.tfl.gov.uk/Line/jubilee/Status?app_key=${TFL_APP_KEY}`;
+        
+        const BUS_STOP_ID = "210021012020"; 
+        const BUS_ARRIVAL_URL = `https://api.tfl.gov.uk/StopPoint/${BUS_STOP_ID}/Arrivals?app_key=${TFL_APP_KEY}`;
+
+        // Get references to the HTML elements
+        const drivingTimeEl = document.getElementById('driving-time');
+        const jubileeStatusEl = document.getElementById('jubilee-status');
+        const busArrivalsEl = document.getElementById('bus-arrivals');
+
+        // Function to check if keys are present (less critical now they are hard-coded, but good practice)
+        function checkApiKeys() {
+            if (!TFL_APP_KEY || !TOMTOM_API_KEY) {
+                console.error("API Keys are missing from the script.");
+                return false;
+            }
+            return true;
+        }
+
+        // --- 1. Fetch Driving Time (NEW) ---
+        async function fetchDrivingTime() {
+            if (!TOMTOM_API_KEY) return; // Stop if key is missing
+
+            try {
+                const response = await fetch(DRIVING_URL);
+                if (!response.ok) {
+                    // TomTom 403 error means the domain is not whitelisted
+                    if (response.status === 403) {
+                         throw new Error("API Key Not Valid for this Domain. (Have you whitelisted this site in your TomTom dashboard?)");
+                    }
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                
+                // Get the travel time in seconds from the first route
+                const travelTimeSeconds = data.routes[0].summary.travelTimeInSeconds;
+                const travelTimeMinutes = Math.round(travelTimeSeconds / 60);
+
+                // Create the HTML to display
+                drivingTimeEl.innerHTML = `
+                    <p class="text-5xl font-bold driving-time">${travelTimeMinutes} <span class="text-3xl font-medium text-gray-700">mins</span></p>
+                    <p class="text-gray-600 text-sm mt-2">Last updated: ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</p>
+                `;
+
+            } catch (error) {
+                console.error("Error fetching driving time:", error);
+                drivingTimeEl.innerHTML = `<p class="text-red-500 text-sm">Could not load driving time. ${error.message}</p>`;
+            }
+        }
+
+
+        // --- 2. Fetch Jubilee Line Status ---
+        async function fetchJubileeStatus() {
+            if (!TFL_APP_KEY) return; // Stop if keys are missing
+
+            try {
+                const response = await fetch(JUBILEE_STATUS_URL);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                
+                const status = data[0];
+                const statusName = status.lineStatuses[0].statusSeverityDescription;
+                const reason = status.lineStatuses[0].reason || ""; 
+
+                // Set colour based on severity
+                let statusColorClass = "status-default";
+                if (statusName.toLowerCase().includes("good")) {
+                    statusColorClass = "status-good";
+                } else if (statusName.toLowerCase().includes("severe")) {
+                    statusColorClass = "status-severe";
+                } else if (statusName.toLowerCase().includes("part") || statusName.toLowerCase().includes("minor")) {
+                    statusColorClass = "status-disrupted";
+                }
+
+                // Create the HTML to display
+                jubileeStatusEl.innerHTML = `
+                    <p class="text-3xl font-bold ${statusColorClass}">${statusName}</p>
+                    ${reason ? `<p class="text-gray-600 text-sm mt-2">${reason}</p>` : ''}
+                `;
+
+            } catch (error) {
+                console.error("Error fetching Jubilee status:", error);
+                jubileeStatusEl.innerHTML = `<p class="text-red-500">Could not load Jubilee Line status.</p>`;
+            }
+        }
+
+        // --- 3. Fetch 142 Bus Arrivals ---
+        async function fetchBusArrivals() {
+            if (!TFL_APP_KEY) return; // Stop if keys are missing
+
+            try {
+                const response = await fetch(BUS_ARRIVAL_URL);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const allArrivals = await response.json();
+
+                const bus142Arrivals = allArrivals
+                    .filter(bus => bus.lineId === "142")
+                    .sort((a, b) => a.timeToStation - b.timeToStation);
+
+                if (bus142Arrivals.length === 0) {
+                    busArrivalsEl.innerHTML = `<p class="text-gray-600">No 142 buses due.</p>`;
+                    return;
+                }
+
+                const arrivalsList = bus142Arrivals.map(bus => {
+                    const minutes = Math.floor(bus.timeToStation / 60);
+                    const arrivalText = minutes <= 0 ? "<strong>Due</strong>" : `<strong>${minutes} min</strong>`;
+                    return `
+                        <li class="flex justify-between items-center py-2 border-b border-gray-100 last:border-b-0">
+                            <span class="text-lg text-gray-700">Towards ${bus.destinationName}</span>
+                            <span class="text-lg font-medium text-blue-600">${arrivalText}</span>
+                        </li>
+                    `;
+                }).join('');
+
+                busArrivalsEl.innerHTML = `<ul class="space-y-1">${arrivalsList}</ul>`;
+
+            } catch (error) {
+                console.error("Error fetching bus arrivals:", error);
+                busArrivalsEl.innerHTML = `<p class="text-red-500">Could not load bus arrivals.</p>`;
+            }
+        }
+
+        // --- 4. Main Function to Run on Load ---
+        function fetchAllData() {
+            if (checkApiKeys()) {
+                fetchDrivingTime(); 
+                fetchJubileeStatus();
+                fetchBusArrivals();
+            }
+        }
+
+        // Run when the page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchAllData();
+
+            // Also refresh the data every 60 seconds
+            setInterval(fetchAllData, 60000); 
+        });
+
+    </script>
+</body>
+</html>
